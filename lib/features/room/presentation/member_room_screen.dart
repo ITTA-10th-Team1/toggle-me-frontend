@@ -7,6 +7,7 @@ import '../../../core/widgets/app_notice.dart';
 import '../data/room_repository.dart';
 import '../domain/room_data.dart';
 import '../domain/room_visibility.dart';
+import 'room_edit_screen.dart';
 import 'room_mood_hashtags.dart';
 import 'room_screen.dart';
 import '../../guide/data/guide_progress_store.dart';
@@ -31,6 +32,7 @@ class _MemberRoomScreenState extends State<MemberRoomScreen> {
   late final guideProgress = widget.guideProgress ?? GuideProgressStore();
   bool guideChecked = false;
   bool guideOpen = false;
+  bool _openingEditor = false;
   int? memberId;
   String nickname = 'OO';
 
@@ -94,6 +96,39 @@ class _MemberRoomScreenState extends State<MemberRoomScreen> {
   Future<void> open(String path) async {
     await context.push(path);
     if (mounted && !leaving) await load();
+  }
+
+  Future<void> editRoom(RoomData data) async {
+    if (_openingEditor || leaving) return;
+    _openingEditor = true;
+    final request = generation;
+    try {
+      final session = await repo.api.captureSession(
+        isActive: () => mounted && !leaving && generation == request,
+      );
+      final member = await repo.me(session: session);
+      if (!mounted || leaving || generation != request) return;
+      if ((member['memberId'] as num).toInt() != memberId) {
+        await load();
+        return;
+      }
+      final saved = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => RoomEditScreen(
+            furniture: data.furniture,
+            onSave: (draft) =>
+                repo.updateFurniture(data.id, draft, session: session),
+          ),
+        ),
+      );
+      if (saved == true && mounted && !leaving && generation == request) {
+        await load();
+      }
+    } on MemberApiException catch (error) {
+      if (mounted && !leaving) showAppNotice(context, error.message);
+    } finally {
+      _openingEditor = false;
+    }
   }
 
   Future<void> showGuide() async {
@@ -189,6 +224,7 @@ class _MemberRoomScreenState extends State<MemberRoomScreen> {
       onLogout: logout,
       onProfile: () => open(AppRoutes.mypage),
       onGuide: showGuide,
+      onEdit: () => editRoom(data),
       onRecord: () => open(AppRoutes.itemCreate),
       onGuestbook: () => open(AppRoutes.guestbook),
       onShop: () => open(AppRoutes.shop),

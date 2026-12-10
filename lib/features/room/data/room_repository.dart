@@ -46,16 +46,44 @@ class RoomRepository {
     int id, {
     MemberApiSession? session,
   }) async {
+    final path = await _firstFloorFurniturePath(id, session: session);
+    final furniture = await list(path, session: session);
+    return furniture.map(RoomFurniture.fromJson).toList();
+  }
+
+  Future<String> _firstFloorFurniturePath(
+    int id, {
+    MemberApiSession? session,
+  }) async {
     final floors = await list('/api/v1/rooms/$id/floors', session: session);
     final floor = floors.where((e) => e['floorNumber'] == 1).firstOrNull;
     if (floor == null) {
       throw const MemberApiException('FLOOR_MISSING', '방의 1층 정보를 찾지 못했어요.');
     }
-    final furniture = await list(
-      '/api/v1/rooms/$id/floors/${floor['id']}/furniture',
+    return '/api/v1/rooms/$id/floors/${floor['id']}/furniture';
+  }
+
+  Future<void> updateFurniture(
+    int roomId,
+    List<RoomFurniture> furniture, {
+    required MemberApiSession session,
+  }) async {
+    final path = await _firstFloorFurniturePath(roomId, session: session);
+    await _request(
+      'PUT',
+      path,
+      data: {
+        'furniture': [
+          for (final item in furniture)
+            {
+              'furnitureTypeId': item.typeId,
+              'variantId': item.scene['variantId'] as int,
+              'hidden': item.hidden,
+            },
+        ],
+      },
       session: session,
     );
-    return furniture.map(RoomFurniture.fromJson).toList();
   }
 
   Future<RoomVisibility> visibility(

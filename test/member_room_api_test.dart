@@ -14,6 +14,7 @@ import 'package:toggle_me/features/auth/data/token_storage.dart';
 import 'package:toggle_me/features/feed/data/feed_repository.dart';
 import 'package:toggle_me/core/network/api_client.dart';
 import 'package:toggle_me/features/room/data/room_repository.dart';
+import 'package:toggle_me/features/room/domain/room_data.dart';
 import 'package:toggle_me/features/room/domain/room_visibility.dart';
 
 class MemoryTokens extends TokenStorage {
@@ -74,6 +75,52 @@ MemberApi client(Adapter adapter, MemoryTokens tokens) => MemberApi(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'room edit saves every furniture type and keeps server variant IDs',
+    () async {
+      final adapter = Adapter((request) {
+        if (request.path == '/api/v1/rooms/83/floors') {
+          expect(request.method, 'GET');
+          return (
+            200,
+            [
+              {'id': 12, 'floorNumber': 2},
+              {'id': 51, 'floorNumber': 1},
+            ],
+          );
+        }
+        expect(request.method, 'PUT');
+        expect(request.path, '/api/v1/rooms/83/floors/51/furniture');
+        expect(request.headers['Authorization'], 'Bearer expired');
+        expect(request.data, {
+          'furniture': [
+            {'furnitureTypeId': 71, 'variantId': 107, 'hidden': true},
+            {'furnitureTypeId': 82, 'variantId': 203, 'hidden': false},
+          ],
+        });
+        return (200, []);
+      });
+      final repo = RoomRepository(client(adapter, MemoryTokens()));
+      final session = await repo.api.captureSession();
+      final furniture = [
+        RoomFurniture.fromJson({
+          'furnitureTypeId': 71,
+          'furnitureTypeCode': 'mirror',
+          'variantId': 107,
+          'hidden': true,
+        }),
+        RoomFurniture.fromJson({
+          'furnitureTypeId': 82,
+          'furnitureTypeCode': 'fridge',
+          'variantId': 203,
+          'hidden': false,
+        }),
+      ];
+      await repo.updateFurniture(83, furniture, session: session);
+      expect(adapter.requests, hasLength(2));
+    },
+  );
 
   for (final autoStart in [false, true]) {
     for (final failVisibility in [false, true]) {
