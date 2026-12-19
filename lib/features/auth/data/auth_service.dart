@@ -16,6 +16,7 @@ class AuthService {
 
   static const loginPath = '/api/v1/auth/login';
   static const kakaoLoginPath = '/api/v1/auth/oauth/kakao';
+  static const googleLoginPath = '/api/v1/auth/oauth/google';
 
   final KakaoAuthClient _kakaoAuthClient;
   final AuthApiClient _apiClient;

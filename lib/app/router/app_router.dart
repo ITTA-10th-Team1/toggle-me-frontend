@@ -19,6 +19,7 @@ import '../../features/social/presentation/widgets/share_taste_dialog.dart';
 import '../../features/feed/presentation/feed_screen.dart';
 import '../../features/item_detail/presentation/item_detail_screen.dart';
 import '../../features/guide/presentation/usage_guide_screen.dart';
+import '../../features/settings/presentation/web_account_delete_screen.dart';
 import 'app_routes.dart';
 
 final GoRouter appRouter = GoRouter(
@@ -197,6 +198,11 @@ final GoRouter appRouter = GoRouter(
       path: AppRoutes.notifications,
       builder: (context, state) =>
           const DevPlaceholderScreen(title: '알림', description: '알림 기능 준비 중'),
+    ),
+    // 웹 회원 탈퇴: 로그인하지 않은 사람도 들어올 수 있어요. (앱 화면에서는 연결 안 함)
+    GoRoute(
+      path: AppRoutes.accountDelete,
+      builder: (context, state) => const WebAccountDeleteScreen(),
     ),
   ],
 
