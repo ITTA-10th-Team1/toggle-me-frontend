@@ -8,6 +8,12 @@ class AppRoutes {
   static const login = '/login';
   static const signup = '/signup';
 
+  /// 약관 동의. 자체 가입은 가입 전에, 카카오·구글·기존 회원은 로그인 후에 와요.
+  static const termsAgreement = '/terms-agreement';
+
+  /// 로그인 후 약관 동의 (동의하면 회원 설정으로)
+  static const loginTermsAgreement = '/terms-agreement?after=login';
+
   static const room = '/room';
   static const items = '/items';
   static const itemCreate = '/items/create';

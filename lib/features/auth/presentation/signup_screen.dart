@@ -6,6 +6,7 @@ import '../../../app/theme/app_colors.dart';
 import '../../../core/widgets/app_notice.dart';
 import '../data/models/signup_request.dart';
 import '../data/signup_service.dart';
+import '../data/consent_store.dart';
 import 'widgets/signup_account_step.dart';
 import 'widgets/signup_profile_step.dart';
 import 'widgets/signup_style.dart';
@@ -43,12 +44,16 @@ class _SignupScreenState extends State<SignupScreen> {
     if (_step == 1) {
       setState(() => _step = 0);
     } else {
+      // 가입을 그만두면 이번 동의도 끝나요. 다시 가입하려면 약관 화면부터 해요.
+      SignupConsent.clear();
       context.go(AppRoutes.login);
     }
   }
 
   Future<void> _signup(SignupAccount account) async {
     await _service.signup(SignupRequest(profile: _profile!, account: account));
+    // 웹은 가입 후 다시 로그인해요. 받은 동의는 그 로그인 때 서버에 저장해요.
+    SignupConsent.finishSignup();
     if (!mounted) return;
     // TODO(router): 가입 후 흐름은 팀 확인 후 연결
     //   1. 비회원 데이터가 있으면 회원 전환 팝업 (비회원 정책 10번)
