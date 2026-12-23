@@ -21,7 +21,6 @@ import 'package:toggle_me/features/item/presentation/providers/item_upload_provi
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:toggle_me/features/room/data/room_repository.dart';
 import 'package:toggle_me/features/onboarding/presentation/onboarding_screen.dart';
-import 'package:toggle_me/features/onboarding/data/room_onboarding_draft.dart';
 
 class _Tokens extends TokenStorage {
   String? access = 'old';
@@ -115,7 +114,6 @@ void main() {
     tester,
   ) async {
     FlutterSecureStorage.setMockInitialValues({});
-    roomOnboardingDraft.reset();
     final reply = Completer<(int, Object?)>();
     final repo = RoomRepository(
       MemberApi(dio: _dio(_Adapter((_) => reply.future)), tokens: _Tokens()),

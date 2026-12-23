@@ -199,35 +199,64 @@ void main() {
       expect(upload.submittedId, isNull);
     },
   );
-  test('desk model preserves original mirror/fridge placements and groups all desk parts', () {
+  test('all five room placements match the bundled root transforms', () {
     final bytes = File('assets/models/toggleme_room.glb').readAsBytesSync();
     final size = bytes.buffer.asByteData().getUint32(12, Endian.little);
     final glb = jsonDecode(utf8.decode(bytes.sublist(20, 20 + size))) as Map;
     final nodes = glb['nodes'] as List;
-    Map node(String name) =>
-        nodes.cast<Map>().firstWhere((n) => n['name'] == name);
+    final roots = (glb['scenes'][glb['scene']]['nodes'] as List).map(
+      (i) => nodes[i] as Map,
+    );
     final layout = jsonDecode(
-      File('docs/desk-backend-layout.json').readAsStringSync(),
+      File('docs/room-furniture-backend-layout.json').readAsStringSync(),
     ) as Map;
-    for (final name in ['stand', 'body']) {
-      final expected = layout['preservedNodes'][name];
-      expect(node(name)['translation'], expected['translation']);
-      expect(node(name)['rotation'], expected['rotation']);
-      expect(node(name)['scale'] ?? [1, 1, 1], expected['scale']);
+    final furniture = (layout['roomFurniture'] as List).cast<Map>();
+    expect(furniture.map((e) => e['furnitureTypeCode']), [
+      'mirror',
+      'fridge',
+      'desk',
+      'vanity',
+      'tv',
+    ]);
+    for (final item in furniture) {
+      final node = roots.singleWhere(
+        (n) => n['name'] == item['objectNodeName'],
+      );
+      expect(node['translation'], (item['position'] as Map).values.toList());
+      expect(
+        node['rotation'] ?? [0, 0, 0, 1],
+        (item['rotationQuaternion'] as Map).values.toList(),
+      );
+      expect(
+        node['scale'] ?? [1, 1, 1],
+        (item['scale'] as Map).values.toList(),
+      );
     }
-    expect(node('stand')['translation'], [
-      -1.3948961734771728,
-      0.38799723982810974,
-      1.667795181274414,
-    ]);
-    expect(node('body')['translation'], [
-      1.1741273403167725,
-      1.186818853020668,
-      -1.438000932456924,
-    ]);
-    final children = (node('desk')['children'] as List)
-        .map((i) => nodes[i]['name'])
-        .toSet();
-    expect(children, {'Chair assembly', 'Desk assembly', 'Desk assembly.001'});
+    final desk = roots.singleWhere((n) => n['name'] == 'desk');
+    expect((desk['children'] as List).map((i) => nodes[i]['name']).toSet(), {
+      'Chair assembly',
+      'Desk assembly',
+      'Desk assembly.001',
+    });
+    expect(
+      roots.singleWhere((n) => n['name'] == 'vanity')['children'],
+      hasLength(18),
+    );
+    expect(
+      roots.singleWhere((n) => n['name'] == 'tv')['children'],
+      hasLength(21),
+    );
+    expect(roots.map((n) => n['name']).toSet(), {
+      'wall',
+      'floor',
+      'Box',
+      'Plane.004',
+      'Plane.005',
+      'stand',
+      'body',
+      'desk',
+      'vanity',
+      'tv',
+    });
   });
 }
