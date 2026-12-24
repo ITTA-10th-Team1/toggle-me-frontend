@@ -1,4 +1,5 @@
 import 'auth_api_client.dart';
+import 'consent_service.dart';
 import 'models/auth_error_code.dart';
 import 'models/signup_request.dart';
 
@@ -25,8 +26,9 @@ abstract class SignupService {
   /// 인증번호가 맞으면 가입용 토큰(verificationToken)을 돌려줘요.
   Future<String> verifyEmailCode({required String email, required String code});
 
-  /// 회원가입
-  Future<void> signup(SignupRequest request);
+  /// 회원가입. 약관 화면에서 받은 동의도 방금 만든 계정에 저장해요.
+  /// [aiPhoto]는 AI 사진 분석(선택)에도 동의했는지예요.
+  Future<void> signup(SignupRequest request, {required bool aiPhoto});
 }
 
 /// 실제 서버에 요청하는 회원가입 서비스
@@ -70,11 +72,27 @@ class ApiSignupService implements SignupService {
     return token;
   }
 
-  /// 가입에 성공하면 서버가 로그인 토큰도 주지만, 지금은 저장하지 않고
+  /// 가입에 성공하면 서버가 로그인 토큰도 주지만, 기기에 저장하지 않고
   /// 로그인 화면에서 직접 로그인해요. (팀 결정)
+  ///
+  /// 그 토큰은 동의를 저장할 때만 한 번 써요. 방금 만든 계정의 토큰이라서,
+  /// 가입 직후 다른 계정으로 로그인해도 동의가 그 계정에 저장되지 않아요. (PR #78 리뷰)
   @override
-  Future<void> signup(SignupRequest request) =>
-      _client.post('/api/v1/auth/signup', request.toJson());
+  Future<void> signup(SignupRequest request, {required bool aiPhoto}) async {
+    final json = await _client.post('/api/v1/auth/signup', request.toJson());
+    final accessToken = json['accessToken'];
+    if (accessToken is! String || accessToken.isEmpty) return;
+    try {
+      await _client.postWithToken(
+        ConsentService.consentsPath,
+        ConsentService.agreeBody(aiPhoto: aiPhoto),
+        accessToken: accessToken,
+      );
+    } on AuthException {
+      // 가입은 이미 끝났어요. 동의를 저장하지 못했으면 서버에 빠진 동의로 남아서,
+      // 이 계정으로 로그인할 때 약관 화면에서 다시 받아요.
+    }
+  }
 }
 
 /// 가짜 회원가입 서비스 (테스트·서버 없이 화면 확인용)
@@ -117,7 +135,7 @@ class FakeSignupService implements SignupService {
   }
 
   @override
-  Future<void> signup(SignupRequest request) async {
+  Future<void> signup(SignupRequest request, {required bool aiPhoto}) async {
     await Future<void>.delayed(delay);
     if (takenLoginIds.contains(request.account.loginId)) {
       throw const AuthException(

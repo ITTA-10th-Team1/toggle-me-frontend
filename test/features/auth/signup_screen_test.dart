@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:toggle_me/app/router/app_routes.dart';
+import 'package:toggle_me/features/auth/data/consent_store.dart';
 import 'package:toggle_me/features/auth/data/models/auth_error_code.dart';
 import 'package:toggle_me/features/auth/data/models/signup_request.dart';
 import 'package:toggle_me/features/auth/data/signup_service.dart';
@@ -17,9 +18,13 @@ class _RecordingService extends FakeSignupService {
   _RecordingService() : super(delay: Duration.zero);
 
   SignupRequest? signedUp;
+  bool? aiPhoto;
 
   @override
-  Future<void> signup(SignupRequest request) async => signedUp = request;
+  Future<void> signup(SignupRequest request, {required bool aiPhoto}) async {
+    signedUp = request;
+    this.aiPhoto = aiPhoto;
+  }
 }
 
 /// 서버 응답을 정해 둘 수 있는 가짜 서비스 (실제 API처럼 오류를 던져요)
@@ -44,7 +49,7 @@ class _ScriptedService extends FakeSignupService {
   }
 
   @override
-  Future<void> signup(SignupRequest request) async {
+  Future<void> signup(SignupRequest request, {required bool aiPhoto}) async {
     signupCalls++;
     if (signupError != null) throw signupError!;
   }
@@ -425,8 +430,15 @@ void main() {
       await _waitForService(tester);
       expect(_enabled(tester, '가입 완료하기'), isTrue);
 
+      SignupConsent.agree(aiPhoto: true); // 약관 화면에서 AI 사진 분석까지 동의
+      addTearDown(SignupConsent.clear);
       await tester.tap(find.text('가입 완료하기'));
       await tester.pumpAndSettle();
+
+      expect(service.aiPhoto, isTrue);
+      // 이번 가입의 동의는 끝나서, 다음에 로그인하는 계정으로 넘어가지 않아요.
+      expect(SignupConsent.isAgreed, isFalse);
+      expect(SignupConsent.aiPhoto, isFalse);
 
       final request = service.signedUp!;
       expect(request.profile.nickname, '토글러');
