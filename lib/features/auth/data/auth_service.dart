@@ -16,6 +16,7 @@ class AuthService {
 
   static const loginPath = '/api/v1/auth/login';
   static const kakaoLoginPath = '/api/v1/auth/oauth/kakao';
+  static const kakaoCodeLoginPath = '/api/v1/auth/oauth/kakao/code';
   static const googleLoginPath = '/api/v1/auth/oauth/google';
 
   final KakaoAuthClient _kakaoAuthClient;
@@ -44,6 +45,20 @@ class AuthService {
     // 카카오 SDK로 받은 카카오 Access Token을 보내면 서버가 우리 토큰을 줘요.
     final json = await _apiClient.post(kakaoLoginPath, {
       'accessToken': kakaoAccessToken,
+    });
+    return _saveAndReturn(json);
+  }
+
+  /// 웹 카카오 로그인 (POST /api/v1/auth/oauth/kakao/code)
+  /// 카카오 로그인 페이지에서 받은 인가 코드를 보내면 서버가 우리 토큰을 줘요.
+  /// [redirectUri]는 인가 코드를 받을 때 쓴 주소와 같아야 해요.
+  Future<LoginResponse> loginWithKakaoCode({
+    required String code,
+    required String redirectUri,
+  }) async {
+    final json = await _apiClient.post(kakaoCodeLoginPath, {
+      'code': code,
+      'redirectUri': redirectUri,
     });
     return _saveAndReturn(json);
   }

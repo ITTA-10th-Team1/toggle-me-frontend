@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router/app_routes.dart';
 import '../data/auth_service.dart';
 import '../data/kakao_auth_client.dart';
+import '../data/kakao_web_login.dart';
 import '../data/models/auth_error_code.dart';
 import '../data/models/login_response.dart';
 import '../data/models/onboarding_step.dart';
@@ -17,9 +18,15 @@ import 'widgets/primary_button.dart';
 import 'widgets/social_login_button.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, this.authService, this.onAuthenticated});
+  const LoginScreen({
+    super.key,
+    this.authService,
+    this.kakaoWebLogin,
+    this.onAuthenticated,
+  });
 
   final AuthService? authService;
+  final KakaoWebLogin? kakaoWebLogin;
   final ValueChanged<LoginResponse>? onAuthenticated;
 
   @override
@@ -35,6 +42,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _idController = TextEditingController();
   final _passwordController = TextEditingController();
   late final _authService = widget.authService ?? AuthService();
+  late final _kakaoWebLogin = widget.kakaoWebLogin ?? KakaoWebLogin();
 
   bool _isLoading = false;
 
@@ -49,6 +57,15 @@ class _LoginScreenState extends State<LoginScreen> {
     // 글자를 입력할 때마다 화면을 다시 그려서 버튼 활성화 여부를 갱신해요.
     _idController.addListener(_onInputChanged);
     _passwordController.addListener(_onInputChanged);
+
+    // 웹: 카카오 로그인 페이지에서 돌아왔으면 로그인을 이어서 마쳐요.
+    final kakaoResult = _kakaoWebLogin.takeResult();
+    if (kakaoResult != null) {
+      _isLoading = kakaoResult is KakaoWebLoginCode;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _onKakaoReturn(kakaoResult),
+      );
+    }
   }
 
   void _onInputChanged() => setState(() {});
@@ -114,6 +131,14 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _onKakaoPressed() async {
+    // 웹: 카카오 로그인 페이지로 이동해요. 돌아오면 initState에서 이어져요.
+    // 카카오 페이지에서 브라우저 뒤로가기로 오면 이 화면이 그대로 다시 보여서,
+    // 로딩이 멈춰 있지 않게 여기서는 로딩을 켜지 않아요.
+    if (_kakaoWebLogin.isAvailable) {
+      _kakaoWebLogin.authorize();
+      return;
+    }
+
     setState(() => _isLoading = true);
     try {
       final response = await _authService.loginWithKakao();
@@ -122,6 +147,35 @@ class _LoginScreenState extends State<LoginScreen> {
       _goNextScreen(response);
     } finally {
       if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  /// 웹: 카카오 로그인 페이지에서 돌아왔을 때
+  Future<void> _onKakaoReturn(KakaoWebLoginResult result) async {
+    switch (result) {
+      case KakaoWebLoginCanceled():
+        return; // 설계서 상태 5: 오류 메시지 없이 로그인 화면 유지
+      case KakaoWebLoginFailed():
+        _showMessage('카카오 로그인을 하지 못했어요. 다시 시도해 주세요.');
+      case KakaoWebLoginCode(:final code):
+        try {
+          final response = await _authService.loginWithKakaoCode(
+            code: code,
+            redirectUri: _kakaoWebLogin.redirectUri,
+          );
+          _goNextScreen(response);
+        } on AuthException catch (e) {
+          // 인가 코드가 만료됐거나 이미 쓴 코드예요. 서버 문장이 어려워서 쉬운 말로 바꿔요.
+          _showMessage(
+            e.code == AuthErrorCode.invalidKakaoToken
+                ? '카카오 로그인 시간이 지났어요. 다시 시도해 주세요.'
+                : e.message,
+          );
+        } catch (e) {
+          _showMessage('로그인 중 문제가 생겼어요.');
+        } finally {
+          if (mounted) setState(() => _isLoading = false);
+        }
     }
   }
 

@@ -92,8 +92,8 @@ class KakaoAppKeyMissingException implements Exception {
   String toString() => '카카오 키가 설정되지 않았어요. dart_defines.json을 확인해 주세요.';
 }
 
-/// SDK 2.x web login requires a server-side authorization-code exchange.
-/// The current backend only accepts native Kakao access tokens.
+/// 웹은 SDK 대신 KakaoWebLogin으로 로그인해요.
+/// 웹에 카카오 REST API 키(KAKAO_REST_API_KEY)가 설정되지 않았을 때만 이 예외가 나와요.
 class KakaoWebLoginUnavailableException implements Exception {
   const KakaoWebLoginUnavailableException();
   @override

@@ -146,4 +146,26 @@ void main() {
       expect(api.requests, isEmpty);
     });
   });
+
+  group('웹 카카오 로그인', () {
+    test('인가 코드와 돌아온 주소를 보내고, 성공하면 토큰을 저장한다', () async {
+      final api = _FakeAuthApiClient(response: _profileResponse);
+      final storage = _FakeTokenStorage();
+      final service = AuthService(apiClient: api, tokenStorage: storage);
+
+      final response = await service.loginWithKakaoCode(
+        code: 'kakao-code',
+        redirectUri: 'https://example.com/oauth/kakao',
+      );
+
+      expect(api.requests.single.path, '/api/v1/auth/oauth/kakao/code');
+      expect(api.requests.single.body, {
+        'code': 'kakao-code',
+        'redirectUri': 'https://example.com/oauth/kakao',
+      });
+      expect(response.onboardingStep, OnboardingStep.profile);
+      expect(storage.accessToken, 'access-2');
+      expect(storage.refreshToken, 'refresh-2');
+    });
+  });
 }
