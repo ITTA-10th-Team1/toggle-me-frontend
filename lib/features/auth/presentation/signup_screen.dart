@@ -51,9 +51,13 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Future<void> _signup(SignupAccount account) async {
-    await _service.signup(SignupRequest(profile: _profile!, account: account));
-    // 웹은 가입 후 다시 로그인해요. 받은 동의는 그 로그인 때 서버에 저장해요.
-    SignupConsent.finishSignup();
+    // 약관 화면에서 받은 동의도 방금 만든 계정에 같이 저장해요.
+    await _service.signup(
+      SignupRequest(profile: _profile!, account: account),
+      aiPhoto: SignupConsent.aiPhoto,
+    );
+    // 이번 가입의 동의는 여기서 끝이에요. 다음에 로그인하는 계정으로 넘기지 않아요.
+    SignupConsent.clear();
     if (!mounted) return;
     // TODO(router): 가입 후 흐름은 팀 확인 후 연결
     //   1. 비회원 데이터가 있으면 회원 전환 팝업 (비회원 정책 10번)

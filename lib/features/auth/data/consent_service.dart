@@ -62,6 +62,11 @@ class ConsentService {
   /// 동의 기능이 없는 서버가 주는 오류 (없는 주소, 404)
   static const notDeployedCode = 'RESOURCE_NOT_FOUND';
 
+  /// 동의 저장 요청 본문: 필수 동의(+ 고른 경우 AI 사진 분석)
+  static Map<String, dynamic> agreeBody({required bool aiPhoto}) => {
+    'types': [...ConsentType.required, if (aiPhoto) ConsentType.aiPhoto],
+  };
+
   final MemberApi _api;
 
   /// 서버 값을 못 받을 때 쓰는 기기의 동의 표시
@@ -79,9 +84,7 @@ class ConsentService {
       await _api.request(
         'POST',
         consentsPath,
-        data: {
-          'types': [...ConsentType.required, if (aiPhoto) ConsentType.aiPhoto],
-        },
+        data: agreeBody(aiPhoto: aiPhoto),
       );
     } on MemberApiException catch (e) {
       if (e.code != notDeployedCode) rethrow;

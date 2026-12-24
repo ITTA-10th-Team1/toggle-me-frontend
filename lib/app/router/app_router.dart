@@ -265,35 +265,20 @@ Widget _invalidLink(BuildContext context) => Scaffold(
 
 /// 로그인을 마친 뒤 갈 곳
 /// - 서버에 필수 동의가 없으면 약관 화면 먼저 (동의하면 원래 갈 곳으로)
-///   단, 방금 가입하며 동의했으면 그 동의를 저장하고 바로 가요.
+///   로그인한 계정의 서버 값만 봐요. (자체 가입의 동의는 가입할 때 그 계정에 저장해요)
 /// - 다 끝난 계정 → 마이홈, 그 밖 → 회원 설정
 Future<String> _routeAfterLogin(OnboardingStep step) async {
   final next = step == OnboardingStep.done ? TermsNext.room : TermsNext.setup;
-  final afterSignup = SignupConsent.takeAfterSignup();
   ConsentStatus? status;
   try {
     status = await consentService.load();
   } catch (_) {}
 
   if (status != null) {
-    if (!status.hasMissing) return next.route;
-    if (afterSignup != null) {
-      try {
-        await consentService.agree(aiPhoto: afterSignup);
-        return next.route;
-      } catch (_) {
-        // 저장하지 못하면 약관 화면에서 한 번 더 동의받아요.
-      }
-    }
-    return TermsNext.termsRoute(next);
+    return status.hasMissing ? TermsNext.termsRoute(next) : next.route;
   }
 
   // 서버 값을 못 받으면(동의 기능 배포 전, 연결 오류) 기기 표시로 정해요.
-  if (afterSignup != null) {
-    try {
-      await consentService.agree(aiPhoto: afterSignup);
-    } catch (_) {}
-  }
   // 가구 선택 단계(FURNITURE)는 프로필 설정을 이미 마친 계정이라 동의한 것으로 봐요.
   if (step == OnboardingStep.furniture) {
     try {

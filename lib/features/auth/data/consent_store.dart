@@ -58,7 +58,7 @@ abstract final class SignupConsent {
 
   static bool get isAgreed => _agreed;
 
-  /// AI 사진 분석(선택)에도 동의했는지. 가입을 마치면 서버에 같이 저장해요.
+  /// AI 사진 분석(선택)에도 동의했는지. 가입할 때 새 계정에 같이 저장해요.
   static bool get aiPhoto => _aiPhoto;
 
   static void agree({bool aiPhoto = false}) {
@@ -69,26 +69,6 @@ abstract final class SignupConsent {
   static void clear() {
     _agreed = false;
     _aiPhoto = false;
-    _afterSignup = null;
-  }
-
-  /// 웹은 가입한 뒤 자동으로 로그인되지 않아요. (로그인 화면으로 돌아가요)
-  /// 그래서 가입을 마치면 받은 동의를 기억해 뒀다가, 바로 다음 로그인 때 서버에 저장해요.
-  /// 값은 AI 사진 분석 동의 여부. null이면 저장할 동의가 없어요.
-  static bool? _afterSignup;
-
-  /// 가입을 마쳤어요: 이번 가입 흐름은 끝내고, 동의는 다음 로그인 때 저장하게 남겨요.
-  static void finishSignup() {
-    final aiPhoto = _aiPhoto;
-    clear();
-    _afterSignup = aiPhoto;
-  }
-
-  /// 가입 후 첫 로그인: 남겨 둔 동의를 꺼내고 지워요. 없으면 null
-  static bool? takeAfterSignup() {
-    final aiPhoto = _afterSignup;
-    _afterSignup = null;
-    return aiPhoto;
   }
 
   /// 가입 화면에 들어가기 전 확인: 동의했으면 null(그대로), 아니면 [termsRoute]로 보내요.
