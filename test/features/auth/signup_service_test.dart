@@ -9,6 +9,7 @@ import 'package:toggle_me/features/auth/data/models/signup_request.dart';
 import 'package:toggle_me/features/auth/data/signup_service.dart';
 
 /// 실제 서버 대신 정해진 응답을 돌려주고, 보낸 요청을 기록하는 가짜 통신 장치
+/// 동의 저장 요청은 [consentStatus]로 답하고 따로 기록해요.
 class _RecordingAdapter implements HttpClientAdapter {
   _RecordingAdapter(this.statusCode, this.body);
 
@@ -18,12 +19,22 @@ class _RecordingAdapter implements HttpClientAdapter {
   String? path;
   Map<String, dynamic>? sentBody;
 
+  int consentStatus = 204;
+  final consentRequests = <({Object? authorization, Object? body})>[];
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    if (options.path == '/api/v1/members/me/consents') {
+      consentRequests.add((
+        authorization: options.headers['Authorization'],
+        body: options.data,
+      ));
+      return ResponseBody.fromString('', consentStatus);
+    }
     path = options.path;
     final data = options.data;
     sentBody = data is Map<String, dynamic>
@@ -139,7 +150,7 @@ void main() {
       'onboardingStep': 'PROFILE',
     });
 
-    await service.signup(_request);
+    await service.signup(_request, aiPhoto: true);
 
     expect(adapter.path, '/api/v1/auth/signup');
     expect(adapter.sentBody, {
@@ -151,6 +162,53 @@ void main() {
     });
   });
 
+  group('가입하면서 받은 동의', () {
+    const signedUp = {'accessToken': 'new-member', 'refreshToken': 'r'};
+
+    test('방금 만든 계정의 토큰으로 저장한다', () async {
+      final (service, adapter) = _service(201, signedUp);
+
+      await service.signup(_request, aiPhoto: true);
+
+      expect(adapter.consentRequests.single.authorization, 'Bearer new-member');
+      expect(adapter.consentRequests.single.body, {
+        'types': ['TERMS', 'PRIVACY', 'AGE_18', 'AI_PHOTO'],
+      });
+    });
+
+    test('AI 사진 분석을 고르지 않았으면 필수 동의만 저장한다', () async {
+      final (service, adapter) = _service(201, signedUp);
+
+      await service.signup(_request, aiPhoto: false);
+
+      expect(adapter.consentRequests.single.body, {
+        'types': ['TERMS', 'PRIVACY', 'AGE_18'],
+      });
+    });
+
+    test('저장하지 못해도 가입은 성공이다 (로그인할 때 약관 화면에서 다시 받아요)', () async {
+      final (service, adapter) = _service(201, signedUp);
+      adapter.consentStatus = 500;
+
+      await service.signup(_request, aiPhoto: true);
+
+      expect(adapter.consentRequests, hasLength(1));
+    });
+
+    test('가입에 실패하면 동의를 저장하지 않는다', () async {
+      final (service, adapter) = _service(409, {
+        'code': AuthErrorCode.loginIdAlreadyExists,
+        'message': '이미 사용 중인 아이디입니다.',
+      });
+
+      await expectLater(
+        service.signup(_request, aiPhoto: true),
+        throwsA(isA<AuthException>()),
+      );
+      expect(adapter.consentRequests, isEmpty);
+    });
+  });
+
   test('회원가입: 409 LOGIN_ID_ALREADY_EXISTS', () async {
     final (service, _) = _service(409, {
       'code': AuthErrorCode.loginIdAlreadyExists,
@@ -158,7 +216,7 @@ void main() {
     });
 
     expect(
-      service.signup(_request),
+      service.signup(_request, aiPhoto: true),
       throwsA(
         isA<AuthException>().having(
           (e) => e.code,

@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router/app_routes.dart';
 import '../../../core/network/member_api.dart';
 import '../../../core/widgets/app_notice.dart';
+import '../../auth/data/consent_service.dart';
+import '../../auth/presentation/terms_agreement_screen.dart';
 import '../../guide/data/guide_progress_store.dart';
 import '../../guide/presentation/tutorial_coach.dart';
 import '../../guide/presentation/usage_guide_screen.dart';
@@ -123,7 +125,7 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
       }
       final session = await repo.api.captureSession(isActive: isActive);
       final me = await repo.me(session: session);
-      if (!isActive()) return;
+      if (!mounted || request != generation) return;
       final account = (me['memberId'] as num).toInt();
       if (memberId != account) {
         _weather = null;
@@ -135,6 +137,10 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
       nickname = me['nickname'] as String? ?? 'OO';
       if (me['onboardingStep'] != 'DONE') {
         if (mounted) context.go(AppRoutes.memberSetup);
+        return;
+      }
+      if (ConsentStatus.fromMe(me)?.hasMissing == true) {
+        context.go(TermsNext.termsRoute(TermsNext.room));
         return;
       }
       final data = await repo.load(memberId: account, session: session);

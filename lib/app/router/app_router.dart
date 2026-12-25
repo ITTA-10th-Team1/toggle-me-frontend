@@ -3,7 +3,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/app_notice.dart';
 import '../../core/widgets/dev_placeholder_screen.dart';
+import '../../features/auth/data/consent_service.dart';
+import '../../features/auth/data/consent_store.dart';
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/auth/presentation/terms_agreement_screen.dart';
 import '../../features/auth/presentation/signup_screen.dart';
 import '../../features/auth/data/models/onboarding_step.dart';
 import '../../features/item/presentation/item_upload_screen.dart';
@@ -40,21 +43,37 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: AppRoutes.login,
       builder: (context, state) => LoginScreen(
-        onAuthenticated: (response) => context.go(
-          response.onboardingStep == OnboardingStep.done
-              ? AppRoutes.room
-              : AppRoutes.memberSetup,
-        ),
+        onAuthenticated: (response) async {
+          final next = await _routeAfterLogin(response.onboardingStep);
+          if (context.mounted) context.go(next);
+        },
       ),
     ),
 
     GoRoute(
       path: AppRoutes.memberSetup,
+      // 필수 동의를 하지 않은 계정은 약관 화면으로 보내요. (주소로 바로 들어오기·새로고침 대비)
+      redirect: (context, state) =>
+          consentService.redirectUnlessAgreed(AppRoutes.loginTermsAgreement),
       builder: (context, state) => const MemberSetupScreen(autoStart: true),
     ),
 
     GoRoute(
+      path: AppRoutes.termsAgreement,
+      builder: (context, state) => TermsAgreementScreen(
+        purpose: state.uri.queryParameters['after'] == 'login'
+            ? TermsPurpose.afterLogin
+            : TermsPurpose.localSignup,
+        next: TermsNext.parse(state.uri.queryParameters['next']),
+      ),
+    ),
+
+    GoRoute(
       path: AppRoutes.signup,
+      // 자체 가입도 약관 동의가 먼저예요. 이번 가입 흐름에서 동의하지 않았으면
+      // (/signup으로 바로 들어오거나, 로그인 화면의 [회원가입]) 약관 화면으로 보내요.
+      redirect: (context, state) =>
+          SignupConsent.redirectUnlessAgreed(AppRoutes.termsAgreement),
       builder: (context, state) => const SignupScreen(),
     ),
 
@@ -230,3 +249,29 @@ Widget _invalidLink(BuildContext context) => Scaffold(
     ),
   ),
 );
+
+/// 로그인을 마친 뒤 갈 곳
+/// - 서버에 필수 동의가 없으면 약관 화면 먼저 (동의하면 원래 갈 곳으로)
+///   로그인한 계정의 서버 값만 봐요. (자체 가입의 동의는 가입할 때 그 계정에 저장해요)
+/// - 다 끝난 계정 → 마이홈, 그 밖 → 회원 설정
+Future<String> _routeAfterLogin(OnboardingStep step) async {
+  final next = step == OnboardingStep.done ? TermsNext.room : TermsNext.setup;
+  ConsentStatus? status;
+  try {
+    status = await consentService.load();
+  } catch (_) {}
+
+  if (status != null) {
+    return status.hasMissing ? TermsNext.termsRoute(next) : next.route;
+  }
+
+  // 서버 값을 못 받으면(동의 기능 배포 전, 연결 오류) 기기 표시로 정해요.
+  // 가구 선택 단계(FURNITURE)는 프로필 설정을 이미 마친 계정이라 동의한 것으로 봐요.
+  if (step == OnboardingStep.furniture) {
+    try {
+      await const ConsentStore().markAgreed();
+    } catch (_) {}
+  }
+  // 가입이 덜 끝난 계정은 회원 설정 경로가 기기 표시를 확인해서, 없으면 약관 화면으로 보내요.
+  return next.route;
+}
