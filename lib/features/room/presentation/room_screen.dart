@@ -1,18 +1,10 @@
 import '../../../core/widgets/app_notice.dart';
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:model_viewer_plus/model_viewer_plus.dart';
 
-import 'room_scene_bridge.dart';
-import 'room_web_view_stub.dart'
-    if (dart.library.js_interop) 'room_web_view.dart';
-import 'room_camera_config.dart';
-import 'room_lighting_config.dart';
 import 'room_bottom_bar.dart';
+import 'room_model_view.dart';
 import 'room_mood_hashtags.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_text_styles.dart';
@@ -76,16 +68,10 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _savingVisibility = false;
   int _visibilityGeneration = 0;
 
-  bool _modelLoaded = false;
-  bool _modelFailed = false;
-  int _attempt = 0;
-  Timer? _loadTimer;
-
   @override
   void initState() {
     super.initState();
     _isPublic = widget.initialVisibility.isPublic;
-    _startTimer();
   }
 
   @override
@@ -123,19 +109,6 @@ class _RoomScreenState extends State<RoomScreen> {
         setState(() => _savingVisibility = false);
       }
     }
-  }
-
-  void _startTimer() {
-    _loadTimer?.cancel();
-    _loadTimer = Timer(const Duration(seconds: 30), () {
-      if (mounted && !_modelLoaded) setState(() => _modelFailed = true);
-    });
-  }
-
-  @override
-  void dispose() {
-    _loadTimer?.cancel();
-    super.dispose();
   }
 
   void _openFurniture(String id) {
@@ -306,116 +279,9 @@ class _RoomScreenState extends State<RoomScreen> {
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          if (kIsWeb)
-                            RoomWebView(
-                              key: ValueKey('web-room-$_attempt'),
-                              interactive: _modelLoaded,
-                              bridge: widget.furniture == null
-                                  ? roomSceneBridge
-                                  : roomSceneBridgeFor(widget.furniture!),
-                              onFurniture: (value) {
-                                if (mounted && _modelLoaded) {
-                                  _openFurniture(value);
-                                }
-                              },
-                              onStatus: (value) {
-                                if (!mounted) return;
-                                _loadTimer?.cancel();
-                                setState(() {
-                                  _modelLoaded = value == 'loaded';
-                                  _modelFailed = !_modelLoaded;
-                                });
-                              },
-                            )
-                          else
-                            ModelViewer(
-                              key: ValueKey('demo-room-v12-$_attempt'),
-                              src: 'assets/models/toggleme_room.glb',
-                              alt: '나의 3D 방',
-                              backgroundColor: _background,
-                              environmentImage: RoomLightingConfig.environment,
-                              exposure: RoomLightingConfig.exposure,
-                              shadowIntensity:
-                                  RoomLightingConfig.shadowIntensity,
-                              shadowSoftness: RoomLightingConfig.shadowSoftness,
-                              loading: Loading.eager,
-                              cameraControls: false,
-                              disablePan: true,
-                              disableTap: true,
-                              autoRotate: false,
-                              disableZoom: true,
-                              cameraOrbit: RoomCameraConfig.orbit,
-                              fieldOfView: RoomCameraConfig.fieldOfView,
-                              minFieldOfView: RoomCameraConfig.fieldOfView,
-                              maxFieldOfView: RoomCameraConfig.fieldOfView,
-                              minCameraOrbit: RoomCameraConfig.orbit,
-                              maxCameraOrbit: RoomCameraConfig.orbit,
-                              interactionPrompt: InteractionPrompt.none,
-                              relatedCss:
-                                  'model-viewer { touch-action: none; }',
-                              javascriptChannels: {
-                                JavascriptChannel(
-                                  'RoomFurniture',
-                                  onMessageReceived: (message) {
-                                    if (mounted && _modelLoaded) {
-                                      _openFurniture(message.message);
-                                    }
-                                  },
-                                ),
-                                JavascriptChannel(
-                                  'RoomStatus',
-                                  onMessageReceived: (message) {
-                                    if (!mounted) return;
-                                    _loadTimer?.cancel();
-                                    setState(() {
-                                      _modelLoaded =
-                                          message.message == 'loaded';
-                                      _modelFailed = !_modelLoaded;
-                                    });
-                                  },
-                                ),
-                              },
-                              relatedJs: widget.furniture == null
-                                  ? roomSceneBridge
-                                  : roomSceneBridgeFor(widget.furniture!),
-                            ),
-                          if (!_modelLoaded)
-                            Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: _background,
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (!_modelFailed)
-                                    const CircularProgressIndicator(),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    _modelFailed
-                                        ? '3D 방을 불러오지 못했어요.'
-                                        : '3D 방을 불러오는 중이에요.',
-                                  ),
-                                  if (_modelFailed)
-                                    TextButton(
-                                      onPressed: () {
-                                        setState(() {
-                                          _attempt++;
-                                          _modelFailed = false;
-                                          _modelLoaded = false;
-                                        });
-                                        _startTimer();
-                                      },
-                                      child: const Text('다시 시도'),
-                                    ),
-                                ],
-                              ),
-                            ),
-                        ],
+                      child: RoomModelView(
+                        furniture: widget.furniture,
+                        onFurniture: _openFurniture,
                       ),
                     ),
                   ),
