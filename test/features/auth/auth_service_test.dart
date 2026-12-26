@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toggle_me/features/auth/data/auth_api_client.dart';
 import 'package:toggle_me/features/auth/data/auth_service.dart';
@@ -33,6 +35,18 @@ class _FakeAuthApiClient extends AuthApiClient {
     requests.add((path: path, body: body));
     if (error != null) throw error!;
     return response!;
+  }
+}
+
+/// 요청마다 응답을 따로 늦게 보낼 수 있는 가짜
+class _PendingAuthApiClient extends AuthApiClient {
+  final replies = <Completer<Map<String, dynamic>>>[];
+
+  @override
+  Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) {
+    final reply = Completer<Map<String, dynamic>>();
+    replies.add(reply);
+    return reply.future;
   }
 }
 
@@ -115,6 +129,49 @@ void main() {
     });
   });
 
+  group('그만둔 로그인', () {
+    test('같은 서비스로 새로 로그인하면 앞 요청의 응답은 저장하지 않는다', () async {
+      final api = _PendingAuthApiClient();
+      final storage = _FakeTokenStorage();
+      final service = AuthService(apiClient: api, tokenStorage: storage);
+
+      final first = service.login(id: 'first', password: 'pw1234');
+      final firstResult = expectLater(
+        first,
+        throwsA(isA<LoginAbandonedException>()),
+      );
+      final second = service.login(id: 'second', password: 'pw1234');
+
+      api.replies[1].complete(_profileResponse);
+      await second;
+      api.replies[0].complete(_doneResponse);
+      await firstResult;
+
+      expect(storage.accessToken, 'access-2');
+      expect(storage.refreshToken, 'refresh-2');
+    });
+
+    test('카카오 SDK에 다녀오는 사이 그만두면 서버에 보내지 않는다', () async {
+      final api = _FakeAuthApiClient(response: _profileResponse);
+      final storage = _FakeTokenStorage();
+      final service = AuthService(
+        kakaoAuthClient: _FakeKakaoAuthClient('kakao-token'),
+        apiClient: api,
+        tokenStorage: storage,
+      );
+
+      final result = expectLater(
+        service.loginWithKakao(),
+        throwsA(isA<LoginAbandonedException>()),
+      );
+      service.cancelPending();
+      await result;
+
+      expect(api.requests, isEmpty);
+      expect(storage.accessToken, isNull);
+    });
+  });
+
   group('카카오 로그인', () {
     test('카카오 토큰을 서버로 보내고, 성공하면 토큰을 저장한다', () async {
       final api = _FakeAuthApiClient(response: _profileResponse);
@@ -144,6 +201,28 @@ void main() {
 
       expect(await service.loginWithKakao(), isNull);
       expect(api.requests, isEmpty);
+    });
+  });
+
+  group('웹 카카오 로그인', () {
+    test('인가 코드와 돌아온 주소를 보내고, 성공하면 토큰을 저장한다', () async {
+      final api = _FakeAuthApiClient(response: _profileResponse);
+      final storage = _FakeTokenStorage();
+      final service = AuthService(apiClient: api, tokenStorage: storage);
+
+      final response = await service.loginWithKakaoCode(
+        code: 'kakao-code',
+        redirectUri: 'https://example.com/oauth/kakao',
+      );
+
+      expect(api.requests.single.path, '/api/v1/auth/oauth/kakao/code');
+      expect(api.requests.single.body, {
+        'code': 'kakao-code',
+        'redirectUri': 'https://example.com/oauth/kakao',
+      });
+      expect(response.onboardingStep, OnboardingStep.profile);
+      expect(storage.accessToken, 'access-2');
+      expect(storage.refreshToken, 'refresh-2');
     });
   });
 }
