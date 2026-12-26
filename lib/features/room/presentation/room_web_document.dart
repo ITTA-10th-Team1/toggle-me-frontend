@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'room_camera_config.dart';
 import 'room_lighting_config.dart';
+import 'room_weather_effect.dart';
 
 /// A real document is needed: scripts inserted with innerHTML do not execute.
 String roomWebDocument(Uri base, String bridge) {
@@ -13,7 +14,7 @@ String roomWebDocument(Uri base, String bridge) {
   return '''<!doctype html>
 <html><head><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>html,body,model-viewer { width:100%;height:100%;margin:0;padding:0; }
-body { overflow:hidden;background:#fffaf1; }
+body { overflow:hidden;background:transparent; }
 model-viewer { touch-action:none; }</style>
 </head><body>
 <model-viewer src="$model" loading="eager"
@@ -35,8 +36,19 @@ const send = (channel, value) => parent.postMessage(
   JSON.stringify({channel, value}), ${jsonEncode(base.origin)});
 globalThis.RoomStatus = {postMessage: value => send('RoomStatus', value)};
 globalThis.RoomFurniture = {postMessage: value => send('RoomFurniture', value)};
+globalThis.RoomEdit = {postMessage: value => send('RoomEdit', value)};
+window.addEventListener('message', event => {
+  if (event.source !== parent || event.origin !== ${jsonEncode(base.origin)} ||
+      typeof event.data !== 'string') return;
+  if (event.data.startsWith('room-edit:')) {
+    globalThis.roomEdit?.(JSON.parse(event.data.slice(10)));
+  } else if (event.data.startsWith('room-weather:')) {
+    globalThis.setRoomWeather?.(event.data.slice(13));
+  }
+});
 window.addEventListener('error', () => send('RoomStatus', 'error'));
 window.addEventListener('unhandledrejection', () => send('RoomStatus', 'error'));
+$roomWeatherEffect
 ${bridge.replaceAll('</', r'<\/')}
 </script>
 <script type="module" src="$script" onerror="RoomStatus.postMessage('error')"></script>

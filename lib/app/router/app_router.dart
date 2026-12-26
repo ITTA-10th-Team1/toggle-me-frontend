@@ -16,7 +16,6 @@ import '../../features/onboarding/presentation/member_setup_screen.dart';
 import '../../features/room/presentation/room_screen.dart';
 import '../../features/room/presentation/room_presentation_config.dart';
 import '../../features/room/presentation/member_room_screen.dart';
-import '../../features/room/domain/room_visibility.dart';
 import '../../features/social/presentation/friend_list_screen.dart';
 import '../../features/social/presentation/widgets/share_taste_dialog.dart';
 import '../../features/feed/presentation/feed_screen.dart';
@@ -90,15 +89,6 @@ final GoRouter appRouter = GoRouter(
         }
 
         return RoomScreen(
-          initialVisibility: guest
-              ? RoomVisibility.socialOff
-              : RoomVisibility.socialOn,
-          onVisibilityChanged: guest
-              ? (_) async {
-                  showAppNotice(context, '방을 공개하려면 로그인해 주세요.');
-                  return RoomVisibility.socialOff;
-                }
-              : null,
           moodHashtags: demo ? RoomPresentationConfig.moodHashtags : const [],
           onFurnitureTap: (category) {
             if (guest) {
@@ -128,9 +118,6 @@ final GoRouter appRouter = GoRouter(
           onGuide: () => showUsageGuide(context),
           onRecord: () =>
               context.push(guest ? AppRoutes.login : AppRoutes.itemCreate),
-          onGuestbook: () => context.push(AppRoutes.guestbook),
-          onShop: () => context.push(AppRoutes.shop),
-          onMood: () => context.push(AppRoutes.calendar),
           onShare: () => showShareTasteDialog(
             context,
             tags: demo

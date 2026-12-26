@@ -9,19 +9,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:toggle_me/app/router/app_routes.dart';
 import 'package:toggle_me/core/network/api_client.dart';
 import 'package:toggle_me/core/network/image_upload_service.dart';
 import 'package:toggle_me/core/network/member_api.dart';
 import 'package:toggle_me/core/widgets/room_navigation.dart';
+import 'package:toggle_me/features/auth/data/consent_service.dart';
 import 'package:toggle_me/features/auth/data/token_storage.dart';
+import 'package:toggle_me/features/auth/presentation/terms_agreement_screen.dart';
 import 'package:toggle_me/features/item/data/item_recommendation_storage.dart';
 import 'package:toggle_me/features/item/data/item_repository.dart';
 import 'package:toggle_me/features/item/model/item_model.dart';
 import 'package:toggle_me/features/item/presentation/providers/item_upload_provider.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:toggle_me/features/room/data/room_repository.dart';
+import 'package:toggle_me/features/room/presentation/member_room_screen.dart';
 import 'package:toggle_me/features/onboarding/presentation/onboarding_screen.dart';
-import 'package:toggle_me/features/onboarding/data/room_onboarding_draft.dart';
 
 class _Tokens extends TokenStorage {
   String? access = 'old';
@@ -115,7 +119,6 @@ void main() {
     tester,
   ) async {
     FlutterSecureStorage.setMockInitialValues({});
-    roomOnboardingDraft.reset();
     final reply = Completer<(int, Object?)>();
     final repo = RoomRepository(
       MemberApi(dio: _dio(_Adapter((_) => reply.future)), tokens: _Tokens()),
@@ -141,6 +144,81 @@ void main() {
     expect(find.text('restored room'), findsOneWidget);
     expect(find.text('비회원으로 시작하기'), findsNothing);
   });
+
+  for (final entry in [AppRoutes.onboarding, AppRoutes.room]) {
+    testWidgets('missing consent at $entry blocks room load until saved', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      var agreed = false;
+      final adapter = _Adapter((options) {
+        switch (options.path) {
+          case ConsentService.mePath:
+            return (
+              200,
+              {
+                'memberId': 2,
+                'onboardingStep': 'DONE',
+                'missingConsents': agreed ? [] : ['TERMS'],
+              },
+            );
+          case ConsentService.consentsPath:
+            expect(options.method, 'POST');
+            agreed = true;
+            return (204, null);
+          case '/api/v1/rooms':
+            return (500, {'code': 'INTERNAL_SERVER_ERROR'});
+          default:
+            throw StateError('Unexpected request: ${options.path}');
+        }
+      });
+      final api = MemberApi(dio: _dio(adapter), tokens: _Tokens());
+      final repo = RoomRepository(api);
+      final router = GoRouter(
+        initialLocation: entry,
+        routes: [
+          GoRoute(
+            path: AppRoutes.onboarding,
+            builder: (_, _) =>
+                OnboardingScreen(resumeSession: true, repository: repo),
+          ),
+          GoRoute(
+            path: AppRoutes.room,
+            builder: (_, _) => MemberRoomScreen(repository: repo),
+          ),
+          GoRoute(
+            path: AppRoutes.termsAgreement,
+            builder: (_, state) => TermsAgreementScreen(
+              purpose: TermsPurpose.afterLogin,
+              next: TermsNext.parse(state.uri.queryParameters['next']),
+              consents: ConsentService(api: api),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TermsAgreementScreen), findsOneWidget);
+      expect(adapter.requests.map((request) => request.path), [
+        ConsentService.mePath,
+      ]);
+
+      await tester.tap(find.text('전체 동의하기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('동의하고 시작하기'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MemberRoomScreen), findsOneWidget);
+      expect(adapter.requests.map((request) => request.path), [
+        ConsentService.mePath,
+        ConsentService.consentsPath,
+        ConsentService.mePath,
+        '/api/v1/rooms',
+      ]);
+    });
+  }
 
   test(
     'old account requests are not replayed with a new account token',
