@@ -71,6 +71,14 @@ class _LoginScreenState extends State<LoginScreen> {
   void _onInputChanged() => setState(() {});
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 다른 화면으로 넘어가기 시작하면(맨 앞 화면이 아니게 되면) 기다리던 로그인을 그만둬요.
+    // 브라우저 뒤로가기처럼 버튼을 거치지 않고 나갈 때도 여기서 막아요.
+    if (ModalRoute.isCurrentOf(context) == false) _authService.cancelPending();
+  }
+
+  @override
   void dispose() {
     // 응답을 기다리다 나가면, 늦게 온 응답으로 토큰을 저장하지 않게 해요.
     _authService.cancelPending();
@@ -80,6 +88,13 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // ───────── 동작 ─────────
+
+  /// 로그인을 그만두고 다른 화면으로 이동해요.
+  /// 이동하는 동안에도 이 화면이 잠깐 남아 있어서, 옮기기 전에 먼저 취소해요.
+  void _leaveTo(String path) {
+    _authService.cancelPending();
+    context.go(path);
+  }
 
   Future<void> _onLoginPressed() async {
     if (_isLoading) return; // 요청 중 중복 클릭 방지
@@ -93,6 +108,8 @@ class _LoginScreenState extends State<LoginScreen> {
         password: _passwordController.text,
       );
       _goNextScreen(response);
+    } on LoginAbandonedException {
+      return; // 이미 다른 화면으로 가는 중이라 안내하지 않아요.
     } on AuthException catch (e) {
       if (!mounted) return;
       // 설계서 상태 3: 로그인 실패 → 아이디는 유지, 비밀번호만 초기화
@@ -119,6 +136,8 @@ class _LoginScreenState extends State<LoginScreen> {
         case SocialType.google:
           await _authService.loginWithGoogle();
       }
+    } on LoginAbandonedException {
+      return; // 이미 다른 화면으로 가는 중이라 안내하지 않아요.
     } on UnimplementedError catch (e) {
       _showMessage(e.message ?? '준비 중이에요.');
     } on KakaoWebLoginUnavailableException catch (e) {
@@ -166,6 +185,8 @@ class _LoginScreenState extends State<LoginScreen> {
             redirectUri: _kakaoWebLogin.redirectUri,
           );
           _goNextScreen(response);
+        } on LoginAbandonedException {
+          return; // 이미 다른 화면으로 가는 중이라 안내하지 않아요.
         } on AuthException catch (e) {
           // 인가 코드가 만료됐거나 이미 쓴 코드예요. 서버 문장이 어려워서 쉬운 말로 바꿔요.
           _showMessage(
@@ -297,7 +318,7 @@ class _LoginScreenState extends State<LoginScreen> {
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
         icon: const Icon(Icons.arrow_back, color: AppColors.textSecondary),
-        onPressed: () => context.go(AppRoutes.onboarding),
+        onPressed: () => _leaveTo(AppRoutes.onboarding),
       ),
     );
   }
@@ -366,7 +387,7 @@ class _LoginScreenState extends State<LoginScreen> {
         children: [
           Text('계정이 없으신가요?', style: LoginStyle.signUpQuestion),
           TextButton(
-            onPressed: () => context.go(AppRoutes.signup),
+            onPressed: () => _leaveTo(AppRoutes.signup),
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 6),
               minimumSize: Size.zero,

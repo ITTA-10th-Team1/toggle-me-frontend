@@ -38,7 +38,7 @@ class AuthService {
   }) async {
     final attempt = ++_attempt;
     // 요청 본문 필드 이름은 백엔드 API 명세 그대로
-    final json = await _apiClient.post(loginPath, {
+    final json = await _post(attempt, loginPath, {
       'loginId': id,
       'password': password,
     });
@@ -54,7 +54,7 @@ class AuthService {
     _ensureCurrent(attempt); // 카카오에 다녀오는 사이 화면을 나갔으면 서버에 보내지 않아요.
 
     // 카카오 SDK로 받은 카카오 Access Token을 보내면 서버가 우리 토큰을 줘요.
-    final json = await _apiClient.post(kakaoLoginPath, {
+    final json = await _post(attempt, kakaoLoginPath, {
       'accessToken': kakaoAccessToken,
     });
     return _saveAndReturn(json, attempt);
@@ -68,7 +68,7 @@ class AuthService {
     required String redirectUri,
   }) async {
     final attempt = ++_attempt;
-    final json = await _apiClient.post(kakaoCodeLoginPath, {
+    final json = await _post(attempt, kakaoCodeLoginPath, {
       'code': code,
       'redirectUri': redirectUri,
     });
@@ -83,6 +83,22 @@ class AuthService {
   Future<void> loginWithGoogle() async {
     // TODO: 구글 로그인 연결 (MVP 이후)
     throw UnimplementedError('구글 로그인은 아직 준비 중이에요.');
+  }
+
+  /// 서버에 로그인 요청을 보내요.
+  /// 이미 그만둔 로그인이면 실패해도 오류 대신 [LoginAbandonedException]을 던져요.
+  /// (다음 화면에 앞 화면의 로그인 오류가 뜨지 않게 해요)
+  Future<Map<String, dynamic>> _post(
+    int attempt,
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    try {
+      return await _apiClient.post(path, body);
+    } catch (_) {
+      _ensureCurrent(attempt);
+      rethrow;
+    }
   }
 
   /// 응답을 읽고, 받은 토큰을 기기에 저장해요.
@@ -106,7 +122,7 @@ class AuthService {
 }
 
 /// 응답을 기다리는 사이 화면을 나갔거나 새로 로그인을 시작했어요. (토큰을 저장하지 않아요)
-/// 로그인 화면은 이미 닫혀서 안내를 보여주지 않아요.
+/// 로그인 화면은 이미 닫혔거나 닫히는 중이라 안내를 보여주지 않아요.
 class LoginAbandonedException implements Exception {
   const LoginAbandonedException();
 
