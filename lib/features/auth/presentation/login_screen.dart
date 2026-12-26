@@ -72,6 +72,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    // 응답을 기다리다 나가면, 늦게 온 응답으로 토큰을 저장하지 않게 해요.
+    _authService.cancelPending();
     _idController.dispose();
     _passwordController.dispose();
     super.dispose();
