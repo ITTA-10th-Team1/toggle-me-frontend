@@ -29,19 +29,19 @@ class _RecordingService extends FakeSignupService {
 
 /// 서버 응답을 정해 둘 수 있는 가짜 서비스 (실제 API처럼 오류를 던져요)
 class _ScriptedService extends FakeSignupService {
-  _ScriptedService({
-    this.idCheck = LoginIdCheck.available,
-    this.requestError,
-    this.signupError,
-  }) : super(delay: Duration.zero);
+  _ScriptedService({this.idCheckError, this.requestError, this.signupError})
+    : super(delay: Duration.zero);
 
-  final LoginIdCheck idCheck;
+  final AuthException? idCheckError;
   final AuthException? requestError;
   AuthException? signupError;
   int signupCalls = 0;
 
   @override
-  Future<LoginIdCheck> checkLoginId(String loginId) async => idCheck;
+  Future<LoginIdCheck> checkLoginId(String loginId) async {
+    if (idCheckError != null) throw idCheckError!;
+    return LoginIdCheck.available;
+  }
 
   @override
   Future<void> requestEmailCode(String email) async {
@@ -453,19 +453,27 @@ void main() {
   });
 
   group('서버 오류 처리', () {
-    testWidgets('중복확인 API가 없으면 형식만 확인하고 가입할 수 있다', (tester) async {
-      final service = _ScriptedService(idCheck: LoginIdCheck.formatOnly);
+    testWidgets('중복확인 요청이 실패하면 안내하고, 확인한 것으로 치지 않는다', (tester) async {
+      final service = _ScriptedService(
+        idCheckError: const AuthException(
+          AuthErrorCode.networkError,
+          '네트워크 연결을 확인해 주세요.',
+        ),
+      );
       await _pumpSignup(tester, service);
       await _goToAccountStep(tester);
-      await _fillAccountStep(tester);
+      await tester.enterText(_field(0), 'hello1');
+      await tester.pump();
+      await tester.tap(find.text('중복확인'));
+      await tester.pumpAndSettle();
 
-      expect(find.text('사용할 수 있는 형식이에요. 중복 여부는 가입할 때 확인해요.'), findsOneWidget);
-      expect(_enabled(tester, '가입 완료하기'), isTrue);
+      expect(find.text('네트워크 연결을 확인해 주세요.'), findsOneWidget);
+      expect(find.text('사용할 수 있는 아이디예요.'), findsNothing);
+      expect(_enabled(tester, '중복확인'), isTrue); // 다시 누를 수 있어요.
     });
 
     testWidgets('가입할 때 409 아이디 중복이면 아이디 칸 아래에 알려준다', (tester) async {
       final service = _ScriptedService(
-        idCheck: LoginIdCheck.formatOnly,
         signupError: const AuthException(
           AuthErrorCode.loginIdAlreadyExists,
           '이미 사용 중인 아이디입니다.',

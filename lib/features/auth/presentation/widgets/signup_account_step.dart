@@ -88,9 +88,8 @@ class _SignupAccountStepState extends State<SignupAccountStep> {
   /// 이메일 인증 요청·확인 응답을 기다리는 중
   bool get _waitingEmail => _sendingCode || _verifying;
 
-  /// 중복확인을 통과했는지 (서버에 확인 API가 없으면 형식 확인만으로 통과)
-  bool get _idChecked =>
-      _idCheck == LoginIdCheck.available || _idCheck == LoginIdCheck.formatOnly;
+  /// 중복확인을 통과했는지
+  bool get _idChecked => _idCheck == LoginIdCheck.available;
 
   bool get _canSubmit =>
       _idChecked &&
@@ -285,7 +284,7 @@ class _SignupAccountStepState extends State<SignupAccountStep> {
     if (!mounted) return;
     switch (e.code) {
       case AuthErrorCode.loginIdAlreadyExists:
-        // 중복확인 API가 없어서 가입할 때 처음 알게 될 수 있어요.
+        // 중복확인한 뒤에 다른 사람이 먼저 그 아이디로 가입한 경우예요.
         setState(() {
           _checkedId = _id;
           _idCheck = LoginIdCheck.taken;
@@ -375,10 +374,6 @@ class _SignupAccountStepState extends State<SignupAccountStep> {
   List<Widget> _buildIdSection() {
     final (String text, Color? color) = switch (_idCheck) {
       LoginIdCheck.available => ('사용할 수 있는 아이디예요.', SignupStyle.success),
-      LoginIdCheck.formatOnly => (
-        '사용할 수 있는 형식이에요. 중복 여부는 가입할 때 확인해요.',
-        SignupStyle.success,
-      ),
       LoginIdCheck.taken => ('이미 사용 중인 아이디예요.', SignupStyle.error),
       null => (
         '영문 소문자, 숫자 조합 4~12자',

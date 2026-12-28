@@ -10,9 +10,6 @@ enum LoginIdCheck {
 
   /// 이미 있는 아이디
   taken,
-
-  /// 서버에 확인할 방법이 없어서 형식만 확인함. 중복은 가입할 때 알려줘요.
-  formatOnly,
 }
 
 /// 회원가입 담당: 아이디 중복확인, 이메일 인증, 가입
@@ -40,12 +37,19 @@ class ApiSignupService implements SignupService {
 
   final AuthApiClient _client;
 
-  /// TODO(api): 아이디 중복확인 API가 없어요(백엔드에 요청 예정).
-  ///   생기면 여기서 요청하고, 그전까지는 형식만 확인해요.
-  ///   실제 중복은 가입할 때 409 LOGIN_ID_ALREADY_EXISTS로 알려줘요.
+  /// 아이디 중복확인 (GET /api/v1/auth/login-id-availability?loginId=...)
+  /// 확인한 뒤 다른 사람이 먼저 가입하면, 가입할 때 409로 다시 알려줘요.
   @override
-  Future<LoginIdCheck> checkLoginId(String loginId) async =>
-      LoginIdCheck.formatOnly;
+  Future<LoginIdCheck> checkLoginId(String loginId) async {
+    final json = await _client.get('/api/v1/auth/login-id-availability', {
+      'loginId': loginId,
+    });
+    return switch (json['available']) {
+      true => LoginIdCheck.available,
+      false => LoginIdCheck.taken,
+      _ => throw const AuthException(AuthErrorCode.unknown, '중복확인 중 문제가 생겼어요.'),
+    };
+  }
 
   @override
   Future<void> requestEmailCode(String email) => _client.postWithoutResponse(
