@@ -26,6 +26,10 @@ class AppRoutes {
   static const social = '/social';
 
   static const mypage = '/mypage';
+  static const mypageHashtags = '/mypage/hashtags';
+
+  /// 프로필 편집 (마이페이지 [편집])
+  static const mypageProfile = '/mypage/profile';
   static const notifications = '/notifications';
 
   /// 웹 회원 탈퇴 (앱 없이 탈퇴, 스토어 정책). 주소: www.toggleme.site/#/delete-account
